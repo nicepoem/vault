@@ -172,12 +172,10 @@ echo.
 echo Changed files:
 git status --short
 echo.
-set /p MSG=Commit message: 
-if "!MSG!"=="" (
-    echo Commit message is required.
-    pause
-    goto MAIN_MENU
-)
+for /f "usebackq delims=" %%t in (`powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-dd HH:mm:ss'"`) do set "MSG_DEFAULT=%%t"
+echo Default message: !MSG_DEFAULT!
+set /p MSG=Commit message [Enter = timestamp]: 
+if "!MSG!"=="" set "MSG=!MSG_DEFAULT!"
 
 call :SELECT_PLATFORMS
 if "!SEL_ANY!"=="" goto MAIN_MENU
