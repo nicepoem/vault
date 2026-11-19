@@ -2,10 +2,11 @@
 chcp 65001 >nul
 cd /d "%~dp0"
 setlocal EnableDelayedExpansion
-title Vault Git Push
+title Vault Git Tool
 
 REM ============================================================
-REM  Fill remote URLs below (used when remote is missing)
+REM  Preset remote URLs (used when remote is missing)
+REM  Change these for other projects, or use menu [6]
 REM ============================================================
 set "URL_GITHUB=https://github.com/nicepoem/vault.git"
 set "URL_GITEE=https://gitee.com/nicepoem/vault.git"
@@ -36,24 +37,34 @@ exit /b 0
 set "HAS_GITHUB="
 set "HAS_GITEE="
 set "HAS_GITCODE="
+set "HAS_ORIGIN="
 set "CUR_GITHUB="
 set "CUR_GITEE="
 set "CUR_GITCODE="
+set "CUR_ORIGIN="
+set "REMOTE_GITHUB=github"
+set "REMOTE_GITEE=gitee"
+set "REMOTE_GITCODE=gitcode"
 
 for /f "tokens=1,2" %%a in ('git remote -v 2^>nul') do (
     if /i "%%a"=="github" if /i "%%b" NEQ "" if not defined HAS_GITHUB (
         set "HAS_GITHUB=1"
         set "CUR_GITHUB=%%b"
+        set "REMOTE_GITHUB=github"
     )
     if /i "%%a"=="gitee" if /i "%%b" NEQ "" if not defined HAS_GITEE (
         set "HAS_GITEE=1"
         set "CUR_GITEE=%%b"
+        set "REMOTE_GITEE=gitee"
     )
     if /i "%%a"=="gitcode" if /i "%%b" NEQ "" if not defined HAS_GITCODE (
         set "HAS_GITCODE=1"
         set "CUR_GITCODE=%%b"
+        set "REMOTE_GITCODE=gitcode"
     )
-    if /i "%%a"=="origin" if /i "%%b" NEQ "" (
+    if /i "%%a"=="origin" if /i "%%b" NEQ "" if not defined HAS_ORIGIN (
+        set "HAS_ORIGIN=1"
+        set "CUR_ORIGIN=%%b"
         echo %%b | findstr /i "github.com" >nul && (
             if not defined HAS_GITHUB (
                 set "HAS_GITHUB=1"
@@ -80,38 +91,70 @@ for /f "tokens=1,2" %%a in ('git remote -v 2^>nul') do (
 exit /b 0
 
 :ENSURE_URLS
-if defined CUR_GITHUB if not defined URL_GITHUB set "URL_GITHUB=!CUR_GITHUB!"
-if defined CUR_GITEE if not defined URL_GITEE set "URL_GITEE=!CUR_GITEE!"
-if defined CUR_GITCODE if not defined URL_GITCODE set "URL_GITCODE=!CUR_GITCODE!"
+if defined CUR_GITHUB if "!URL_GITHUB!"=="" set "URL_GITHUB=!CUR_GITHUB!"
+if defined CUR_GITEE if "!URL_GITEE!"=="" set "URL_GITEE=!CUR_GITEE!"
+if defined CUR_GITCODE if "!URL_GITCODE!"=="" set "URL_GITCODE=!CUR_GITCODE!"
+if defined CUR_GITHUB set "URL_GITHUB=!CUR_GITHUB!"
+if defined CUR_GITEE set "URL_GITEE=!CUR_GITEE!"
+if defined CUR_GITCODE set "URL_GITCODE=!CUR_GITCODE!"
+exit /b 0
+
+:REFRESH
+call :DETECT_REMOTES
+call :ENSURE_URLS
+for /f "delims=" %%i in ('git rev-parse --abbrev-ref HEAD 2^>nul') do set "BRANCH=%%i"
 exit /b 0
 
 REM ======================== MAIN MENU ========================
 :MAIN_MENU
 cls
+call :REFRESH
 echo.
 echo  ========================================================
-echo                    Vault Git Push Tool
+echo                 Vault Multi-Remote Git Tool
 echo  ========================================================
 echo   Repo   : !REPO!
 echo   Branch : !BRANCH!
 echo  --------------------------------------------------------
 call :SHOW_REMOTES
 echo  --------------------------------------------------------
-call :SHOW_STATUS
+call :SHOW_STATUS_BRIEF
 echo  --------------------------------------------------------
-echo   [1] Commit and push
+echo   [1] Commit + Push
 echo   [2] Push only
-echo   [3] Configure remotes
-echo   [4] Show detailed status
+echo   [3] Pull from remotes
+echo   [4] Sync  = Pull then Push
+echo   [5] Commit only  no push
+echo   [6] Configure remotes
+echo   [7] Branch tools
+echo   [8] Status / Log / Diff
+echo   [9] Undo / Reset helpers
+echo   [Q] Quick save  add + timestamp commit + push all
+echo   [S] Stash tools
+echo   [T] Tag tools
+echo   [Z] Zip backup  no .git
+echo   [A] Open remotes in browser
+echo   [H] Credential help
 echo   [0] Exit
 echo  ========================================================
 echo.
-set /p MENU=Select [0-4]: 
+set /p MENU=Select: 
 
 if "!MENU!"=="1" goto FLOW_COMMIT_PUSH
 if "!MENU!"=="2" goto FLOW_PUSH_ONLY
-if "!MENU!"=="3" goto FLOW_CONFIG
-if "!MENU!"=="4" goto FLOW_STATUS
+if "!MENU!"=="3" goto FLOW_PULL
+if "!MENU!"=="4" goto FLOW_SYNC
+if "!MENU!"=="5" goto FLOW_COMMIT_ONLY
+if "!MENU!"=="6" goto FLOW_CONFIG
+if "!MENU!"=="7" goto FLOW_BRANCH
+if "!MENU!"=="8" goto FLOW_STATUS
+if "!MENU!"=="9" goto FLOW_UNDO
+if /i "!MENU!"=="q" goto FLOW_QUICK
+if /i "!MENU!"=="s" goto FLOW_STASH
+if /i "!MENU!"=="t" goto FLOW_TAG
+if /i "!MENU!"=="z" goto FLOW_ZIP
+if /i "!MENU!"=="a" goto FLOW_OPEN
+if /i "!MENU!"=="h" goto FLOW_HELP
 if "!MENU!"=="0" goto EXIT_OK
 echo Invalid option.
 timeout /t 1 >nul
@@ -122,32 +165,35 @@ REM ======================== DISPLAY ========================
 echo   Remotes:
 if defined HAS_GITHUB (
     echo     [OK] GitHub   ^<!REMOTE_GITHUB!^>  !CUR_GITHUB!
-) else if defined URL_GITHUB (
+) else if not "!URL_GITHUB!"=="" (
     echo     [--] GitHub   not added, URL preset
 ) else (
     echo     [--] GitHub   not configured
 )
 if defined HAS_GITEE (
     echo     [OK] Gitee    ^<!REMOTE_GITEE!^>  !CUR_GITEE!
-) else if defined URL_GITEE (
+) else if not "!URL_GITEE!"=="" (
     echo     [--] Gitee    not added, URL preset
 ) else (
     echo     [--] Gitee    not configured
 )
 if defined HAS_GITCODE (
     echo     [OK] GitCode  ^<!REMOTE_GITCODE!^>  !CUR_GITCODE!
-) else if defined URL_GITCODE (
+) else if not "!URL_GITCODE!"=="" (
     echo     [--] GitCode  not added, URL preset
 ) else (
     echo     [--] GitCode  not configured
 )
+if defined HAS_ORIGIN (
+    echo     [..] origin   !CUR_ORIGIN!
+)
 exit /b 0
 
-:SHOW_STATUS
+:SHOW_STATUS_BRIEF
 set "HAS_CHANGE="
 for /f "delims=" %%i in ('git status --porcelain 2^>nul') do set "HAS_CHANGE=1"
 if defined HAS_CHANGE (
-    echo   Worktree: has uncommitted changes
+    echo   Worktree: DIRTY
     git status -sb
 ) else (
     echo   Worktree: clean
@@ -155,74 +201,11 @@ if defined HAS_CHANGE (
 )
 exit /b 0
 
-REM ======================== COMMIT + PUSH ========================
-:FLOW_COMMIT_PUSH
-echo.
-echo -------- Commit and push --------
-set "HAS_CHANGE="
-for /f "delims=" %%i in ('git status --porcelain 2^>nul') do set "HAS_CHANGE=1"
-if not defined HAS_CHANGE (
-    echo No changes to commit. Use [2] Push only.
-    echo.
-    pause
-    goto MAIN_MENU
-)
-
-echo.
-echo Changed files:
-git status --short
-echo.
+:GET_TIMESTAMP
 for /f "usebackq delims=" %%t in (`powershell -NoProfile -Command "Get-Date -Format 'yyyy-MM-dd HH:mm:ss'"`) do set "MSG_DEFAULT=%%t"
-echo Default message: !MSG_DEFAULT!
-set /p MSG=Commit message [Enter = timestamp]: 
-if "!MSG!"=="" set "MSG=!MSG_DEFAULT!"
+exit /b 0
 
-call :SELECT_PLATFORMS
-if "!SEL_ANY!"=="" goto MAIN_MENU
-
-echo.
-echo === 1/3 Staging ===
-git add -A
-if errorlevel 1 (
-    echo Staging failed.
-    pause
-    goto MAIN_MENU
-)
-echo Staging done.
-
-echo.
-echo === 2/3 Commit ===
-git commit -m "!MSG!"
-if errorlevel 1 (
-    echo Commit failed.
-    pause
-    goto MAIN_MENU
-)
-git --no-pager log -1 --oneline
-echo Commit done.
-
-echo.
-echo === 3/3 Push selected platforms ===
-call :PUSH_SELECTED
-echo.
-pause
-goto MAIN_MENU
-
-REM ======================== PUSH ONLY ========================
-:FLOW_PUSH_ONLY
-echo.
-echo -------- Push only --------
-git --no-pager log -1 --oneline
-echo.
-call :SELECT_PLATFORMS
-if "!SEL_ANY!"=="" goto MAIN_MENU
-echo.
-call :PUSH_SELECTED
-echo.
-pause
-goto MAIN_MENU
-
-REM ======================== SELECT PLATFORMS ========================
+REM ======================== PLATFORM SELECT ========================
 :SELECT_PLATFORMS
 set "SEL_GITHUB="
 set "SEL_GITEE="
@@ -233,14 +216,12 @@ echo Select platforms:
 echo   [1] GitHub
 echo   [2] Gitee
 echo   [3] GitCode
-echo   [12] GitHub + Gitee
-echo   [13] GitHub + GitCode
-echo   [23] Gitee + GitCode
-echo   [A] All configured
+echo   [12] [13] [23] [123] combinations
+echo   [A] All configured   default
 echo   [0] Cancel
 echo.
-set /p PLAT=Choice: 
-
+set /p PLAT=Choice [Enter=A]: 
+if "!PLAT!"=="" set "PLAT=A"
 if "!PLAT!"=="0" exit /b 0
 if /i "!PLAT!"=="a" goto SEL_ALL
 
@@ -263,11 +244,15 @@ exit /b 0
 if defined HAS_GITHUB set "SEL_GITHUB=1"
 if defined HAS_GITEE set "SEL_GITEE=1"
 if defined HAS_GITCODE set "SEL_GITCODE=1"
+REM also allow preset-only remotes
+if not defined SEL_GITHUB if not "!URL_GITHUB!"=="" set "SEL_GITHUB=1"
+if not defined SEL_GITEE if not "!URL_GITEE!"=="" set "SEL_GITEE=1"
+if not defined SEL_GITCODE if not "!URL_GITCODE!"=="" set "SEL_GITCODE=1"
 if defined SEL_GITHUB set "SEL_ANY=1"
 if defined SEL_GITEE set "SEL_ANY=1"
 if defined SEL_GITCODE set "SEL_ANY=1"
 if not defined SEL_ANY (
-    echo No remotes configured. Use [3] first.
+    echo No remotes configured. Use [6] first.
     pause
     exit /b 0
 )
@@ -276,29 +261,193 @@ exit /b 0
 
 :PRINT_SELECTION
 echo.
-echo Will push to:
+echo Selected:
 if defined SEL_GITHUB echo   - GitHub
 if defined SEL_GITEE echo   - Gitee
 if defined SEL_GITCODE echo   - GitCode
 exit /b 0
 
-REM ======================== PUSH ========================
+REM ======================== 1 COMMIT + PUSH ========================
+:FLOW_COMMIT_PUSH
+echo.
+echo -------- Commit + Push --------
+call :DO_COMMIT
+if errorlevel 1 goto MAIN_MENU
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto MAIN_MENU
+echo.
+echo === Push ===
+call :PUSH_SELECTED
+echo.
+pause
+goto MAIN_MENU
+
+REM ======================== 2 PUSH ONLY ========================
+:FLOW_PUSH_ONLY
+echo.
+echo -------- Push only --------
+git --no-pager log -1 --oneline
+echo.
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto MAIN_MENU
+echo.
+call :PUSH_SELECTED
+echo.
+pause
+goto MAIN_MENU
+
+REM ======================== 3 PULL ========================
+:FLOW_PULL
+echo.
+echo -------- Pull from remotes --------
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto MAIN_MENU
+echo.
+call :PULL_SELECTED
+echo.
+pause
+goto MAIN_MENU
+
+REM ======================== 4 SYNC ========================
+:FLOW_SYNC
+echo.
+echo -------- Sync = Pull then Push --------
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto MAIN_MENU
+echo.
+echo === Pull ===
+call :PULL_SELECTED
+echo.
+echo === Push ===
+call :PUSH_SELECTED
+echo.
+pause
+goto MAIN_MENU
+
+REM ======================== 5 COMMIT ONLY ========================
+:FLOW_COMMIT_ONLY
+echo.
+echo -------- Commit only --------
+call :DO_COMMIT
+echo.
+pause
+goto MAIN_MENU
+
+:DO_COMMIT
+set "HAS_CHANGE="
+for /f "delims=" %%i in ('git status --porcelain 2^>nul') do set "HAS_CHANGE=1"
+if not defined HAS_CHANGE (
+    echo No changes to commit.
+    exit /b 1
+)
+echo.
+echo Changed files:
+git status --short
+echo.
+echo Stage mode:
+echo   [A] Stage all   default
+echo   [S] Select files by number
+echo   [0] Cancel
+set /p STAGE_MODE=Choice [Enter=A]: 
+if "!STAGE_MODE!"=="" set "STAGE_MODE=A"
+if "!STAGE_MODE!"=="0" exit /b 1
+if /i "!STAGE_MODE!"=="s" goto STAGE_SELECT
+
+echo.
+echo === Staging all ===
+git add -A
+if errorlevel 1 (
+    echo Staging failed.
+    exit /b 1
+)
+goto DO_COMMIT_MSG
+
+:STAGE_SELECT
+echo.
+set "IDX=0"
+set "FILE_LIST="
+for /f "delims=" %%f in ('git status --porcelain') do (
+    set /a IDX+=1
+    set "LINE=%%f"
+    set "FPATH=!LINE:~3!"
+    set "FSTATUS=!LINE:~0,2!"
+    set "FILE_!IDX!=!FPATH!"
+    echo   [!IDX!] !FSTATUS! !FPATH!
+)
+if !IDX! EQU 0 (
+    echo No files.
+    exit /b 1
+)
+echo.
+set /p PICKS=Enter numbers e.g. 1,3,5 or A=all: 
+if /i "!PICKS!"=="a" (
+    git add -A
+    goto DO_COMMIT_MSG
+)
+for %%n in (!PICKS:,= !) do (
+    call set "FP=%%FILE_%%n%%"
+    if defined FP (
+        echo   + !FP!
+        git add -- "!FP!"
+    ) else (
+        echo   skip invalid: %%n
+    )
+)
+
+:DO_COMMIT_MSG
+call :GET_TIMESTAMP
+echo.
+echo Default message: !MSG_DEFAULT!
+set /p MSG=Commit message [Enter=timestamp]: 
+if "!MSG!"=="" set "MSG=!MSG_DEFAULT!"
+echo.
+echo === Commit ===
+git commit -m "!MSG!"
+if errorlevel 1 (
+    echo Commit failed.
+    exit /b 1
+)
+git --no-pager log -1 --oneline
+echo Commit done.
+exit /b 0
+
+REM ======================== PUSH / PULL ENGINE ========================
 :PUSH_SELECTED
 set "PUSH_OK=0"
 set "PUSH_FAIL=0"
-
-if defined SEL_GITHUB (
-    call :PUSH_ONE GitHub !REMOTE_GITHUB! "!URL_GITHUB!"
-)
-if defined SEL_GITEE (
-    call :PUSH_ONE Gitee !REMOTE_GITEE! "!URL_GITEE!"
-)
-if defined SEL_GITCODE (
-    call :PUSH_ONE GitCode !REMOTE_GITCODE! "!URL_GITCODE!"
-)
-
+if defined SEL_GITHUB call :PUSH_ONE GitHub !REMOTE_GITHUB! "!URL_GITHUB!"
+if defined SEL_GITEE call :PUSH_ONE Gitee !REMOTE_GITEE! "!URL_GITEE!"
+if defined SEL_GITCODE call :PUSH_ONE GitCode !REMOTE_GITCODE! "!URL_GITCODE!"
 echo.
-echo Result: !PUSH_OK! ok, !PUSH_FAIL! failed
+echo Push result: !PUSH_OK! ok, !PUSH_FAIL! failed
+exit /b 0
+
+:PULL_SELECTED
+set "PULL_OK=0"
+set "PULL_FAIL=0"
+if defined SEL_GITHUB call :PULL_ONE GitHub !REMOTE_GITHUB! "!URL_GITHUB!"
+if defined SEL_GITEE call :PULL_ONE Gitee !REMOTE_GITEE! "!URL_GITEE!"
+if defined SEL_GITCODE call :PULL_ONE GitCode !REMOTE_GITCODE! "!URL_GITCODE!"
+echo.
+echo Pull result: !PULL_OK! ok, !PULL_FAIL! failed
+exit /b 0
+
+:ENSURE_REMOTE
+set "P_NAME=%~1"
+set "P_REMOTE=%~2"
+set "P_URL=%~3"
+git remote get-url !P_REMOTE! >nul 2>&1
+if not errorlevel 1 exit /b 0
+if "!P_URL!"=="" (
+    echo [SKIP] !P_NAME! has no remote and no preset URL.
+    exit /b 1
+)
+echo Adding remote: !P_REMOTE! -^> !P_URL!
+git remote add !P_REMOTE! "!P_URL!"
+if errorlevel 1 (
+    echo [FAIL] Could not add remote.
+    exit /b 1
+)
 exit /b 0
 
 :PUSH_ONE
@@ -307,23 +456,11 @@ set "P_REMOTE=%~2"
 set "P_URL=%~3"
 echo.
 echo --- Push !P_NAME! [!P_REMOTE!] ---
-
-git remote get-url !P_REMOTE! >nul 2>&1
+call :ENSURE_REMOTE "!P_NAME!" "!P_REMOTE!" "!P_URL!"
 if errorlevel 1 (
-    if "!P_URL!"=="" (
-        echo [SKIP] !P_NAME! has no remote and no preset URL.
-        set /a PUSH_FAIL+=1
-        exit /b 0
-    )
-    echo Adding remote: !P_REMOTE! -^> !P_URL!
-    git remote add !P_REMOTE! "!P_URL!"
-    if errorlevel 1 (
-        echo [FAIL] Could not add remote.
-        set /a PUSH_FAIL+=1
-        exit /b 0
-    )
+    set /a PUSH_FAIL+=1
+    exit /b 0
 )
-
 echo Running: git push -u !P_REMOTE! !BRANCH!
 git push -u !P_REMOTE! !BRANCH!
 if errorlevel 1 (
@@ -335,18 +472,50 @@ if errorlevel 1 (
 )
 exit /b 0
 
-REM ======================== CONFIG ========================
+:PULL_ONE
+set "P_NAME=%~1"
+set "P_REMOTE=%~2"
+set "P_URL=%~3"
+echo.
+echo --- Pull !P_NAME! [!P_REMOTE!] ---
+call :ENSURE_REMOTE "!P_NAME!" "!P_REMOTE!" "!P_URL!"
+if errorlevel 1 (
+    set /a PULL_FAIL+=1
+    exit /b 0
+)
+echo Running: git pull --ff-only !P_REMOTE! !BRANCH!
+git pull --ff-only !P_REMOTE! !BRANCH!
+if errorlevel 1 (
+    echo Fast-forward failed, try merge pull...
+    git pull !P_REMOTE! !BRANCH!
+    if errorlevel 1 (
+        echo [FAIL] !P_NAME! pull failed.
+        set /a PULL_FAIL+=1
+    ) else (
+        echo [OK] !P_NAME! merge pull done.
+        set /a PULL_OK+=1
+    )
+) else (
+    echo [OK] !P_NAME! pull done.
+    set /a PULL_OK+=1
+)
+exit /b 0
+
+REM ======================== 6 CONFIG ========================
 :FLOW_CONFIG
 cls
+call :REFRESH
 echo.
 echo -------- Configure remotes --------
-call :DETECT_REMOTES
 call :SHOW_REMOTES
 echo.
-echo   [1] Configure GitHub
-echo   [2] Configure Gitee
-echo   [3] Configure GitCode
-echo   [4] Re-detect remotes
+echo   [1] Add/Update GitHub
+echo   [2] Add/Update Gitee
+echo   [3] Add/Update GitCode
+echo   [4] Remove a remote
+echo   [5] Remove duplicate origin
+echo   [6] Show git remote -v
+echo   [7] Apply all preset URLs
 echo   [0] Back
 echo.
 set /p CFG=Choice: 
@@ -354,13 +523,15 @@ set /p CFG=Choice:
 if "!CFG!"=="1" call :CONFIG_ONE GitHub github URL_GITHUB
 if "!CFG!"=="2" call :CONFIG_ONE Gitee gitee URL_GITEE
 if "!CFG!"=="3" call :CONFIG_ONE GitCode gitcode URL_GITCODE
-if "!CFG!"=="4" (
-    call :DETECT_REMOTES
-    echo Re-detected.
+if "!CFG!"=="4" goto CONFIG_REMOVE
+if "!CFG!"=="5" goto CONFIG_DROP_ORIGIN
+if "!CFG!"=="6" (
+    echo.
+    git remote -v
     pause
 )
+if "!CFG!"=="7" goto CONFIG_APPLY_ALL
 if "!CFG!"=="0" goto MAIN_MENU
-call :DETECT_REMOTES
 goto FLOW_CONFIG
 
 :CONFIG_ONE
@@ -383,7 +554,6 @@ if "!NEW_URL!"=="" (
     exit /b 0
 )
 set "!C_VAR!=!NEW_URL!"
-
 git remote get-url !C_REMOTE! >nul 2>&1
 if errorlevel 1 (
     echo Adding remote !C_REMOTE! ...
@@ -396,27 +566,558 @@ if errorlevel 1 (
     echo Config failed.
 ) else (
     echo !C_NAME! configured.
-    if /i "!C_REMOTE!"=="github" set "REMOTE_GITHUB=github"
-    if /i "!C_REMOTE!"=="gitee" set "REMOTE_GITEE=gitee"
-    if /i "!C_REMOTE!"=="gitcode" set "REMOTE_GITCODE=gitcode"
 )
 pause
 exit /b 0
 
-REM ======================== STATUS ========================
+:CONFIG_REMOVE
+echo.
+echo Remotes:
+git remote
+echo.
+set /p RM_NAME=Remote name to remove: 
+if "!RM_NAME!"=="" (
+    echo Cancelled.
+    pause
+    goto FLOW_CONFIG
+)
+git remote remove !RM_NAME!
+if errorlevel 1 (
+    echo Remove failed.
+) else (
+    echo Removed !RM_NAME!.
+)
+pause
+goto FLOW_CONFIG
+
+:CONFIG_DROP_ORIGIN
+if not defined HAS_ORIGIN (
+    echo No origin remote.
+    pause
+    goto FLOW_CONFIG
+)
+echo origin -^> !CUR_ORIGIN!
+set /p CF=Remove origin? [y/N]: 
+if /i not "!CF!"=="y" goto FLOW_CONFIG
+git remote remove origin
+echo origin removed.
+pause
+goto FLOW_CONFIG
+
+:CONFIG_APPLY_ALL
+echo.
+echo Applying preset URLs...
+if not "!URL_GITHUB!"=="" call :CONFIG_APPLY_ONE github "!URL_GITHUB!"
+if not "!URL_GITEE!"=="" call :CONFIG_APPLY_ONE gitee "!URL_GITEE!"
+if not "!URL_GITCODE!"=="" call :CONFIG_APPLY_ONE gitcode "!URL_GITCODE!"
+echo Done.
+pause
+goto FLOW_CONFIG
+
+:CONFIG_APPLY_ONE
+set "A_REMOTE=%~1"
+set "A_URL=%~2"
+git remote get-url !A_REMOTE! >nul 2>&1
+if errorlevel 1 (
+    git remote add !A_REMOTE! "!A_URL!"
+    echo added !A_REMOTE!
+) else (
+    git remote set-url !A_REMOTE! "!A_URL!"
+    echo updated !A_REMOTE!
+)
+exit /b 0
+
+REM ======================== 7 BRANCH ========================
+:FLOW_BRANCH
+cls
+echo.
+echo -------- Branch tools --------
+echo Current: !BRANCH!
+echo.
+git branch -vv
+echo.
+echo   [1] Switch branch
+echo   [2] Create and switch
+echo   [3] Rename current branch
+echo   [4] Delete local branch
+echo   [5] Refresh
+echo   [0] Back
+echo.
+set /p BR=Choice: 
+if "!BR!"=="1" goto BR_SWITCH
+if "!BR!"=="2" goto BR_CREATE
+if "!BR!"=="3" goto BR_RENAME
+if "!BR!"=="4" goto BR_DELETE
+if "!BR!"=="5" (
+    call :REFRESH
+    goto FLOW_BRANCH
+)
+if "!BR!"=="0" goto MAIN_MENU
+goto FLOW_BRANCH
+
+:BR_SWITCH
+set /p BN=Branch name: 
+if "!BN!"=="" goto FLOW_BRANCH
+git switch "!BN!"
+if errorlevel 1 git checkout "!BN!"
+call :REFRESH
+pause
+goto FLOW_BRANCH
+
+:BR_CREATE
+set /p BN=New branch name: 
+if "!BN!"=="" goto FLOW_BRANCH
+git switch -c "!BN!"
+if errorlevel 1 git checkout -b "!BN!"
+call :REFRESH
+pause
+goto FLOW_BRANCH
+
+:BR_RENAME
+set /p BN=New name for current branch: 
+if "!BN!"=="" goto FLOW_BRANCH
+git branch -m "!BN!"
+call :REFRESH
+pause
+goto FLOW_BRANCH
+
+:BR_DELETE
+set /p BN=Local branch to delete: 
+if "!BN!"=="" goto FLOW_BRANCH
+git branch -d "!BN!"
+if errorlevel 1 (
+    set /p CF=Force delete? [y/N]: 
+    if /i "!CF!"=="y" git branch -D "!BN!"
+)
+pause
+goto FLOW_BRANCH
+
+REM ======================== 8 STATUS ========================
 :FLOW_STATUS
+cls
 echo.
-echo -------- Status --------
-git status
+echo -------- Status / Log / Diff --------
+echo   [1] git status
+echo   [2] Recent log
+echo   [3] Remotes
+echo   [4] Diff unstaged
+echo   [5] Diff staged
+echo   [6] Fetch all remotes
+echo   [7] Compare with each remote
+echo   [0] Back
 echo.
-echo -------- Recent commits --------
-git --no-pager log -5 --oneline
+set /p ST=Choice: 
+if "!ST!"=="1" (
+    echo.
+    git status
+    pause
+)
+if "!ST!"=="2" (
+    echo.
+    git --no-pager log -15 --oneline --decorate
+    pause
+)
+if "!ST!"=="3" (
+    echo.
+    git remote -v
+    pause
+)
+if "!ST!"=="4" (
+    echo.
+    git --no-pager diff
+    pause
+)
+if "!ST!"=="5" (
+    echo.
+    git --no-pager diff --cached
+    pause
+)
+if "!ST!"=="6" (
+    echo.
+    if defined HAS_GITHUB git fetch !REMOTE_GITHUB!
+    if defined HAS_GITEE git fetch !REMOTE_GITEE!
+    if defined HAS_GITCODE git fetch !REMOTE_GITCODE!
+    echo Fetch done.
+    pause
+)
+if "!ST!"=="7" goto STATUS_COMPARE
+if "!ST!"=="0" goto MAIN_MENU
+goto FLOW_STATUS
+
+:STATUS_COMPARE
 echo.
-echo -------- Remotes --------
-git remote -v
+if defined HAS_GITHUB (
+    git fetch !REMOTE_GITHUB! >nul 2>&1
+    echo GitHub:
+    git status -sb -u no !REMOTE_GITHUB!/!BRANCH! 2>nul
+    git rev-list --left-right --count !BRANCH!...!REMOTE_GITHUB!/!BRANCH! 2>nul
+)
+if defined HAS_GITEE (
+    git fetch !REMOTE_GITEE! >nul 2>&1
+    echo Gitee:
+    git rev-list --left-right --count !BRANCH!...!REMOTE_GITEE!/!BRANCH! 2>nul
+)
+if defined HAS_GITCODE (
+    git fetch !REMOTE_GITCODE! >nul 2>&1
+    echo GitCode:
+    git rev-list --left-right --count !BRANCH!...!REMOTE_GITCODE!/!BRANCH! 2>nul
+)
+echo.
+echo Format: ahead behind
+pause
+goto FLOW_STATUS
+
+REM ======================== 9 UNDO ========================
+:FLOW_UNDO
+cls
+echo.
+echo -------- Undo / Reset helpers --------
+echo   [1] Soft undo last commit   keep changes staged
+echo   [2] Mixed undo last commit  keep changes unstaged
+echo   [3] Unstage all
+echo   [4] Discard all local changes  DANGER
+echo   [0] Back
+echo.
+set /p UD=Choice: 
+if "!UD!"=="1" (
+    git reset --soft HEAD~1
+    echo Soft reset done.
+    pause
+)
+if "!UD!"=="2" (
+    git reset HEAD~1
+    echo Mixed reset done.
+    pause
+)
+if "!UD!"=="3" (
+    git reset
+    echo Unstaged.
+    pause
+)
+if "!UD!"=="4" (
+    set /p CF=Type YES to discard ALL local changes: 
+    if /i "!CF!"=="YES" (
+        git reset --hard HEAD
+        git clean -fd
+        echo Discarded.
+    ) else (
+        echo Cancelled.
+    )
+    pause
+)
+if "!UD!"=="0" goto MAIN_MENU
+goto FLOW_UNDO
+
+REM ======================== Q QUICK SAVE ========================
+:FLOW_QUICK
+echo.
+echo -------- Quick save --------
+echo add all + timestamp commit + push all remotes
+echo.
+set "HAS_CHANGE="
+for /f "delims=" %%i in ('git status --porcelain 2^>nul') do set "HAS_CHANGE=1"
+if not defined HAS_CHANGE (
+    echo No changes. Push all remotes only?
+    set /p QP=Push all? [Y/n]: 
+    if /i "!QP!"=="n" goto MAIN_MENU
+    set "SEL_GITHUB=" & set "SEL_GITEE=" & set "SEL_GITCODE=" & set "SEL_ANY="
+    call :SEL_ALL
+    if "!SEL_ANY!"=="" goto MAIN_MENU
+    call :PUSH_SELECTED
+    echo.
+    pause
+    goto MAIN_MENU
+)
+echo Changed files:
+git status --short
+echo.
+call :GET_TIMESTAMP
+echo Message: !MSG_DEFAULT!
+set /p MSG=Edit message [Enter=keep]: 
+if "!MSG!"=="" set "MSG=!MSG_DEFAULT!"
+echo.
+echo === 1/3 Staging all ===
+git add -A
+if errorlevel 1 (
+    echo Staging failed.
+    pause
+    goto MAIN_MENU
+)
+echo.
+echo === 2/3 Commit ===
+git commit -m "!MSG!"
+if errorlevel 1 (
+    echo Commit failed.
+    pause
+    goto MAIN_MENU
+)
+git --no-pager log -1 --oneline
+echo.
+echo === 3/3 Push all ===
+set "SEL_GITHUB=" & set "SEL_GITEE=" & set "SEL_GITCODE=" & set "SEL_ANY="
+call :SEL_ALL
+if "!SEL_ANY!"=="" (
+    echo No remotes to push.
+    pause
+    goto MAIN_MENU
+)
+call :PUSH_SELECTED
 echo.
 pause
 goto MAIN_MENU
+
+REM ======================== S STASH ========================
+:FLOW_STASH
+cls
+echo.
+echo -------- Stash tools --------
+echo.
+git stash list
+echo.
+echo   [1] Stash push   save WIP include untracked
+echo   [2] Stash pop    restore latest
+echo   [3] Stash apply  restore keep stash
+echo   [4] Stash drop   delete latest
+echo   [5] Stash clear  delete all
+echo   [6] Stash show
+echo   [0] Back
+echo.
+set /p SH=Choice: 
+if "!SH!"=="1" (
+    call :GET_TIMESTAMP
+    set /p SM=Stash message [Enter=timestamp]: 
+    if "!SM!"=="" set "SM=!MSG_DEFAULT!"
+    git stash push -u -m "!SM!"
+    pause
+)
+if "!SH!"=="2" (
+    git stash pop
+    pause
+)
+if "!SH!"=="3" (
+    git stash apply
+    pause
+)
+if "!SH!"=="4" (
+    git stash drop
+    pause
+)
+if "!SH!"=="5" (
+    set /p CF=Clear ALL stashes? [y/N]: 
+    if /i "!CF!"=="y" git stash clear
+    pause
+)
+if "!SH!"=="6" (
+    git stash show -p
+    pause
+)
+if "!SH!"=="0" goto MAIN_MENU
+goto FLOW_STASH
+
+REM ======================== T TAG ========================
+:FLOW_TAG
+cls
+echo.
+echo -------- Tag tools --------
+echo.
+echo Recent tags:
+git --no-pager tag --sort=-creatordate 2>nul
+echo.
+echo   [1] Create annotated tag
+echo   [2] Create lightweight tag
+echo   [3] Push tag to platforms
+echo   [4] Push ALL tags to platforms
+echo   [5] Delete local tag
+echo   [6] Delete remote tag
+echo   [7] List tags
+echo   [0] Back
+echo.
+set /p TG=Choice: 
+if "!TG!"=="1" goto TAG_CREATE_ANN
+if "!TG!"=="2" goto TAG_CREATE_LIGHT
+if "!TG!"=="3" goto TAG_PUSH_ONE
+if "!TG!"=="4" goto TAG_PUSH_ALL
+if "!TG!"=="5" goto TAG_DEL_LOCAL
+if "!TG!"=="6" goto TAG_DEL_REMOTE
+if "!TG!"=="7" (
+    git --no-pager tag -n -l --sort=-creatordate
+    pause
+)
+if "!TG!"=="0" goto MAIN_MENU
+goto FLOW_TAG
+
+:TAG_CREATE_ANN
+set /p TNAME=Tag name e.g. v1.0.0: 
+if "!TNAME!"=="" goto FLOW_TAG
+call :GET_TIMESTAMP
+set /p TMSG=Tag message [Enter=timestamp]: 
+if "!TMSG!"=="" set "TMSG=!MSG_DEFAULT!"
+git tag -a "!TNAME!" -m "!TMSG!"
+if errorlevel 1 (
+    echo Tag failed.
+) else (
+    echo Created annotated tag !TNAME!
+)
+pause
+goto FLOW_TAG
+
+:TAG_CREATE_LIGHT
+set /p TNAME=Tag name: 
+if "!TNAME!"=="" goto FLOW_TAG
+git tag "!TNAME!"
+if errorlevel 1 (
+    echo Tag failed.
+) else (
+    echo Created tag !TNAME!
+)
+pause
+goto FLOW_TAG
+
+:TAG_PUSH_ONE
+set /p TNAME=Tag name to push: 
+if "!TNAME!"=="" goto FLOW_TAG
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto FLOW_TAG
+if defined SEL_GITHUB call :TAG_PUSH_REMOTE GitHub !REMOTE_GITHUB! "!TNAME!"
+if defined SEL_GITEE call :TAG_PUSH_REMOTE Gitee !REMOTE_GITEE! "!TNAME!"
+if defined SEL_GITCODE call :TAG_PUSH_REMOTE GitCode !REMOTE_GITCODE! "!TNAME!"
+pause
+goto FLOW_TAG
+
+:TAG_PUSH_ALL
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto FLOW_TAG
+if defined SEL_GITHUB (
+    echo --- Push all tags to GitHub ---
+    git push !REMOTE_GITHUB! --tags
+)
+if defined SEL_GITEE (
+    echo --- Push all tags to Gitee ---
+    git push !REMOTE_GITEE! --tags
+)
+if defined SEL_GITCODE (
+    echo --- Push all tags to GitCode ---
+    git push !REMOTE_GITCODE! --tags
+)
+pause
+goto FLOW_TAG
+
+:TAG_DEL_LOCAL
+set /p TNAME=Local tag to delete: 
+if "!TNAME!"=="" goto FLOW_TAG
+git tag -d "!TNAME!"
+pause
+goto FLOW_TAG
+
+:TAG_DEL_REMOTE
+set /p TNAME=Remote tag to delete: 
+if "!TNAME!"=="" goto FLOW_TAG
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto FLOW_TAG
+if defined SEL_GITHUB git push !REMOTE_GITHUB! :refs/tags/!TNAME!
+if defined SEL_GITEE git push !REMOTE_GITEE! :refs/tags/!TNAME!
+if defined SEL_GITCODE git push !REMOTE_GITCODE! :refs/tags/!TNAME!
+pause
+goto FLOW_TAG
+
+:TAG_PUSH_REMOTE
+set "P_NAME=%~1"
+set "P_REMOTE=%~2"
+set "P_TAG=%~3"
+echo --- Push tag !P_TAG! to !P_NAME! ---
+git push !P_REMOTE! "!P_TAG!"
+exit /b 0
+
+REM ======================== Z ZIP BACKUP ========================
+:FLOW_ZIP
+echo.
+echo -------- Zip backup no .git --------
+for /f "usebackq delims=" %%t in (`powershell -NoProfile -Command "Get-Date -Format 'yyyyMMdd-HHmmss'"`) do set "ZIP_TS=%%t"
+for %%i in ("!REPO!") do set "REPO_NAME=%%~nxi"
+set "BACKUP_DIR=!REPO!\..\vault-backups"
+set "ZIP_PATH=!BACKUP_DIR!\!REPO_NAME!-!ZIP_TS!.zip"
+echo Source : !REPO!
+echo Output : !ZIP_PATH!
+echo.
+set /p ZF=Create zip now? [Y/n]: 
+if /i "!ZF!"=="n" goto MAIN_MENU
+if not exist "!BACKUP_DIR!" mkdir "!BACKUP_DIR!"
+echo Creating archive...
+powershell -NoProfile -Command ^
+  "$src='!REPO!'; $dst='!ZIP_PATH!'; if(Test-Path $dst){Remove-Item $dst -Force}; Add-Type -AssemblyName System.IO.Compression.FileSystem; $zip=[System.IO.Compression.ZipFile]::Open($dst,'Create'); $files=Get-ChildItem -LiteralPath $src -Recurse -File -Force | Where-Object { $_.FullName -notmatch '[\\/]\.git([\\/]|$)' }; foreach($f in $files){ $rel=$f.FullName.Substring($src.Length).TrimStart('\'); [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$f.FullName,$rel,'Optimal') | Out-Null }; $zip.Dispose(); Write-Host ('OK ' + $dst + ' (' + $files.Count + ' files)')"
+if errorlevel 1 (
+    echo Zip failed.
+) else (
+    echo.
+    echo Backup done.
+    set /p ZO=Open backup folder? [Y/n]: 
+    if /i not "!ZO!"=="n" explorer "!BACKUP_DIR!"
+)
+echo.
+pause
+goto MAIN_MENU
+
+REM ======================== A OPEN ========================
+:FLOW_OPEN
+echo.
+echo Open remotes in browser:
+echo   [1] GitHub
+echo   [2] Gitee
+echo   [3] GitCode
+echo   [A] All configured
+echo   [0] Back
+set /p OP=Choice: 
+if "!OP!"=="0" goto MAIN_MENU
+if /i "!OP!"=="a" (
+    if not "!URL_GITHUB!"=="" start "" "!URL_GITHUB!"
+    if not "!URL_GITEE!"=="" start "" "!URL_GITEE!"
+    if not "!URL_GITCODE!"=="" start "" "!URL_GITCODE!"
+    goto MAIN_MENU
+)
+if "!OP!"=="1" if not "!URL_GITHUB!"=="" start "" "!URL_GITHUB!"
+if "!OP!"=="2" if not "!URL_GITEE!"=="" start "" "!URL_GITEE!"
+if "!OP!"=="3" if not "!URL_GITCODE!"=="" start "" "!URL_GITCODE!"
+goto MAIN_MENU
+
+REM ======================== H HELP ========================
+:FLOW_HELP
+cls
+echo.
+echo -------- Credential help --------
+echo.
+echo GitHub / Gitee / GitCode HTTPS push needs TOKEN, not login password.
+echo.
+echo GitHub token:
+echo   https://github.com/settings/tokens
+echo.
+echo Gitee token:
+echo   https://gitee.com/profile/personal_access_tokens
+echo.
+echo GitCode token:
+echo   https://gitcode.com  -^> Settings -^> Access Token
+echo.
+echo Popup fields:
+echo   Username = your account name
+echo   Password = personal access token
+echo.
+echo Clear bad saved password:
+echo   Control Panel -^> Credential Manager -^> Windows Credentials
+echo   Remove entries for github.com / gitee.com / gitcode.com
+echo.
+echo   [1] Open Credential Manager
+echo   [2] List saved git credentials
+echo   [0] Back
+echo.
+set /p HP=Choice: 
+if "!HP!"=="1" start control /name Microsoft.CredentialManager
+if "!HP!"=="2" (
+    echo.
+    cmdkey /list | findstr /i "git: github gitee gitcode"
+    echo.
+    pause
+)
+if "!HP!"=="0" goto MAIN_MENU
+goto FLOW_HELP
 
 :FATAL
 echo.
