@@ -15,6 +15,7 @@ set "URL_GITCODE=https://gitcode.com/nicepoem/vault.git"
 set "REMOTE_GITHUB=github"
 set "REMOTE_GITEE=gitee"
 set "REMOTE_GITCODE=gitcode"
+set "LAST_RESULT="
 
 call :INIT
 goto MAIN_MENU
@@ -119,17 +120,24 @@ echo  --------------------------------------------------------
 call :SHOW_REMOTES
 echo  --------------------------------------------------------
 call :SHOW_STATUS_BRIEF
+if defined LAST_RESULT echo   Last   : !LAST_RESULT!
 echo  --------------------------------------------------------
+echo   -- Daily --
 echo   [1] Commit + Push
 echo   [2] Push only
 echo   [3] Pull from remotes
 echo   [4] Sync  = Pull then Push
 echo   [5] Commit only  no push
+echo   [Q] Quick save  add + timestamp commit + push all
+echo   -- Remotes / Repo --
 echo   [6] Configure remotes
 echo   [7] Branch tools
 echo   [8] Status / Log / Diff
+echo   [I] Repo info
+echo   [U] Git user config
+echo   [P] Protocol switch SSH/HTTPS
+echo   -- Tools --
 echo   [9] Undo / Reset helpers
-echo   [Q] Quick save  add + timestamp commit + push all
 echo   [S] Stash tools
 echo   [T] Tag tools
 echo   [Z] Zip backup  no .git
@@ -155,50 +163,63 @@ if /i "!MENU!"=="t" goto FLOW_TAG
 if /i "!MENU!"=="z" goto FLOW_ZIP
 if /i "!MENU!"=="a" goto FLOW_OPEN
 if /i "!MENU!"=="h" goto FLOW_HELP
+if /i "!MENU!"=="i" goto FLOW_INFO
+if /i "!MENU!"=="u" goto FLOW_USER
+if /i "!MENU!"=="p" goto FLOW_PROTOCOL
 if "!MENU!"=="0" goto EXIT_OK
 echo Invalid option.
-timeout /t 1 >nul
+ping -n 2 127.0.0.1 >nul
 goto MAIN_MENU
+
+REM ======================== CONFIRM ========================
+:CONFIRM_YES
+set /p CF_YES=Type YES to continue: 
+if /i "!CF_YES!"=="YES" exit /b 0
+echo Cancelled.
+exit /b 1
 
 REM ======================== DISPLAY ========================
 :SHOW_REMOTES
 echo   Remotes:
-if defined HAS_GITHUB (
-    echo     [OK] GitHub   ^<!REMOTE_GITHUB!^>  !CUR_GITHUB!
-) else if not "!URL_GITHUB!"=="" (
-    echo     [--] GitHub   not added, URL preset
-) else (
-    echo     [--] GitHub   not configured
-)
-if defined HAS_GITEE (
-    echo     [OK] Gitee    ^<!REMOTE_GITEE!^>  !CUR_GITEE!
-) else if not "!URL_GITEE!"=="" (
-    echo     [--] Gitee    not added, URL preset
-) else (
-    echo     [--] Gitee    not configured
-)
-if defined HAS_GITCODE (
-    echo     [OK] GitCode  ^<!REMOTE_GITCODE!^>  !CUR_GITCODE!
-) else if not "!URL_GITCODE!"=="" (
-    echo     [--] GitCode  not added, URL preset
-) else (
-    echo     [--] GitCode  not configured
-)
-if defined HAS_ORIGIN (
-    echo     [..] origin   !CUR_ORIGIN!
-)
+if defined HAS_GITHUB goto SR_GH_OK
+if not "!URL_GITHUB!"=="" goto SR_GH_PRESET
+echo     [--] GitHub   not configured
+goto SR_GITEE
+:SR_GH_OK
+echo     [OK] GitHub   ^<!REMOTE_GITHUB!^>  !CUR_GITHUB!
+goto SR_GITEE
+:SR_GH_PRESET
+echo     [--] GitHub   not added, URL preset
+:SR_GITEE
+if defined HAS_GITEE goto SR_GE_OK
+if not "!URL_GITEE!"=="" goto SR_GE_PRESET
+echo     [--] Gitee    not configured
+goto SR_GITCODE
+:SR_GE_OK
+echo     [OK] Gitee    ^<!REMOTE_GITEE!^>  !CUR_GITEE!
+goto SR_GITCODE
+:SR_GE_PRESET
+echo     [--] Gitee    not added, URL preset
+:SR_GITCODE
+if defined HAS_GITCODE goto SR_GC_OK
+if not "!URL_GITCODE!"=="" goto SR_GC_PRESET
+echo     [--] GitCode  not configured
+goto SR_ORIGIN
+:SR_GC_OK
+echo     [OK] GitCode  ^<!REMOTE_GITCODE!^>  !CUR_GITCODE!
+goto SR_ORIGIN
+:SR_GC_PRESET
+echo     [--] GitCode  not added, URL preset
+:SR_ORIGIN
+if defined HAS_ORIGIN echo     [..] origin   !CUR_ORIGIN!
 exit /b 0
 
 :SHOW_STATUS_BRIEF
 set "HAS_CHANGE="
 for /f "delims=" %%i in ('git status --porcelain 2^>nul') do set "HAS_CHANGE=1"
-if defined HAS_CHANGE (
-    echo   Worktree: DIRTY
-    git status -sb
-) else (
-    echo   Worktree: clean
-    git status -sb
-)
+if defined HAS_CHANGE echo   Worktree: DIRTY
+if not defined HAS_CHANGE echo   Worktree: clean
+git status -sb
 exit /b 0
 
 :GET_TIMESTAMP
@@ -317,9 +338,11 @@ if "!SEL_ANY!"=="" goto MAIN_MENU
 echo.
 echo === Pull ===
 call :PULL_SELECTED
+set "SYNC_PULL=!LAST_RESULT!"
 echo.
 echo === Push ===
 call :PUSH_SELECTED
+set "LAST_RESULT=sync; !SYNC_PULL!; !LAST_RESULT!"
 echo.
 pause
 goto MAIN_MENU
@@ -420,6 +443,7 @@ if defined SEL_GITEE call :PUSH_ONE Gitee !REMOTE_GITEE! "!URL_GITEE!"
 if defined SEL_GITCODE call :PUSH_ONE GitCode !REMOTE_GITCODE! "!URL_GITCODE!"
 echo.
 echo Push result: !PUSH_OK! ok, !PUSH_FAIL! failed
+set "LAST_RESULT=push !PUSH_OK! ok, !PUSH_FAIL! failed"
 exit /b 0
 
 :PULL_SELECTED
@@ -430,6 +454,7 @@ if defined SEL_GITEE call :PULL_ONE Gitee !REMOTE_GITEE! "!URL_GITEE!"
 if defined SEL_GITCODE call :PULL_ONE GitCode !REMOTE_GITCODE! "!URL_GITCODE!"
 echo.
 echo Pull result: !PULL_OK! ok, !PULL_FAIL! failed
+set "LAST_RESULT=pull !PULL_OK! ok, !PULL_FAIL! failed"
 exit /b 0
 
 :ENSURE_REMOTE
@@ -581,6 +606,9 @@ if "!RM_NAME!"=="" (
     pause
     goto FLOW_CONFIG
 )
+echo Will remove remote: !RM_NAME!
+call :CONFIRM_YES
+if errorlevel 1 goto FLOW_CONFIG
 git remote remove !RM_NAME!
 if errorlevel 1 (
     echo Remove failed.
@@ -597,8 +625,8 @@ if not defined HAS_ORIGIN (
     goto FLOW_CONFIG
 )
 echo origin -^> !CUR_ORIGIN!
-set /p CF=Remove origin? [y/N]: 
-if /i not "!CF!"=="y" goto FLOW_CONFIG
+call :CONFIRM_YES
+if errorlevel 1 goto FLOW_CONFIG
 git remote remove origin
 echo origin removed.
 pause
@@ -780,11 +808,13 @@ echo   [0] Back
 echo.
 set /p UD=Choice: 
 if "!UD!"=="1" (
+    echo This rewrites local HEAD history.
     git reset --soft HEAD~1
     echo Soft reset done.
     pause
 )
 if "!UD!"=="2" (
+    echo This rewrites local HEAD history.
     git reset HEAD~1
     echo Mixed reset done.
     pause
@@ -795,13 +825,13 @@ if "!UD!"=="3" (
     pause
 )
 if "!UD!"=="4" (
-    set /p CF=Type YES to discard ALL local changes: 
-    if /i "!CF!"=="YES" (
+    echo Discard ALL local changes and untracked files.
+    call :CONFIRM_YES
+    if not errorlevel 1 (
         git reset --hard HEAD
         git clean -fd
         echo Discarded.
-    ) else (
-        echo Cancelled.
+        set "LAST_RESULT=discarded local changes"
     )
     pause
 )
@@ -862,6 +892,7 @@ if "!SEL_ANY!"=="" (
     goto MAIN_MENU
 )
 call :PUSH_SELECTED
+set "LAST_RESULT=quick-save done; !LAST_RESULT!"
 echo.
 pause
 goto MAIN_MENU
@@ -903,8 +934,9 @@ if "!SH!"=="4" (
     pause
 )
 if "!SH!"=="5" (
-    set /p CF=Clear ALL stashes? [y/N]: 
-    if /i "!CF!"=="y" git stash clear
+    echo Clear ALL stashes.
+    call :CONFIRM_YES
+    if not errorlevel 1 git stash clear
     pause
 )
 if "!SH!"=="6" (
@@ -1014,6 +1046,9 @@ set /p TNAME=Remote tag to delete:
 if "!TNAME!"=="" goto FLOW_TAG
 call :SELECT_PLATFORMS
 if "!SEL_ANY!"=="" goto FLOW_TAG
+echo Will delete remote tag: !TNAME!
+call :CONFIRM_YES
+if errorlevel 1 goto FLOW_TAG
 if defined SEL_GITHUB git push !REMOTE_GITHUB! :refs/tags/!TNAME!
 if defined SEL_GITEE git push !REMOTE_GITEE! :refs/tags/!TNAME!
 if defined SEL_GITCODE git push !REMOTE_GITCODE! :refs/tags/!TNAME!
@@ -1056,6 +1091,233 @@ if errorlevel 1 (
 echo.
 pause
 goto MAIN_MENU
+
+REM ======================== I REPO INFO ========================
+:FLOW_INFO
+cls
+echo.
+echo -------- Repo info --------
+echo Repo   : !REPO!
+echo Branch : !BRANCH!
+echo.
+echo Latest commit:
+git --no-pager log -1 --oneline --decorate
+echo.
+echo Worktree:
+git status -sb
+echo.
+echo Computing size and file count...
+for /f "usebackq tokens=1-3 delims=|" %%a in (`powershell -NoProfile -Command "$root='!REPO!'; $git=Join-Path $root '.git'; $gitSize=0; if(Test-Path -LiteralPath $git){$gitSize=(Get-ChildItem -LiteralPath $git -Recurse -Force -ErrorAction SilentlyContinue | Measure-Object -Property Length -Sum).Sum}; if(-not $gitSize){$gitSize=0}; $files=@(Get-ChildItem -LiteralPath $root -Recurse -File -Force -ErrorAction SilentlyContinue | Where-Object { $_.FullName -notmatch '[\\/]\.git([\\/]|$)' }); $cnt=$files.Count; $workSize=($files | Measure-Object -Property Length -Sum).Sum; if(-not $workSize){$workSize=0}; function F([long]$b){ if($b -ge 1GB){'{0:N2} GB' -f ($b/1GB)} elseif($b -ge 1MB){'{0:N2} MB' -f ($b/1MB)} elseif($b -ge 1KB){'{0:N2} KB' -f ($b/1KB)} else{'{0} B' -f $b} }; Write-Output (((F ([long]$gitSize))+'|'+$cnt+'|'+(F ([long]$workSize))))"`) do (
+    set "GIT_SIZE=%%a"
+    set "FILE_COUNT=%%b"
+    set "WORK_SIZE=%%c"
+)
+echo .git size     : !GIT_SIZE!
+echo Worktree files: !FILE_COUNT!
+echo Worktree size : !WORK_SIZE!
+echo.
+echo Remote sync ahead behind after fetch:
+if defined HAS_GITHUB (
+    echo --- GitHub ---
+    git fetch !REMOTE_GITHUB! >nul 2>&1
+    for /f "tokens=1,2" %%x in ('git rev-list --left-right --count !BRANCH!...!REMOTE_GITHUB!/!BRANCH! 2^>nul') do (
+        echo ahead=%%x  behind=%%y
+    )
+)
+if defined HAS_GITEE (
+    echo --- Gitee ---
+    git fetch !REMOTE_GITEE! >nul 2>&1
+    for /f "tokens=1,2" %%x in ('git rev-list --left-right --count !BRANCH!...!REMOTE_GITEE!/!BRANCH! 2^>nul') do (
+        echo ahead=%%x  behind=%%y
+    )
+)
+if defined HAS_GITCODE (
+    echo --- GitCode ---
+    git fetch !REMOTE_GITCODE! >nul 2>&1
+    for /f "tokens=1,2" %%x in ('git rev-list --left-right --count !BRANCH!...!REMOTE_GITCODE!/!BRANCH! 2^>nul') do (
+        echo ahead=%%x  behind=%%y
+    )
+)
+echo.
+set "LAST_RESULT=repo info viewed"
+pause
+goto MAIN_MENU
+
+REM ======================== U USER CONFIG ========================
+:FLOW_USER
+cls
+echo.
+echo -------- Git user config --------
+call :SHOW_USER_CONFIG
+echo.
+echo   [1] Set LOCAL user.name / user.email
+echo   [2] Set GLOBAL user.name / user.email
+echo   [3] Show user-related config with origin
+echo   [0] Back
+echo.
+set /p UC=Choice: 
+if "!UC!"=="1" call :SET_USER local
+if "!UC!"=="2" call :SET_USER global
+if "!UC!"=="3" (
+    echo.
+    git config --list --show-origin 2>nul | findstr /i "user.name user.email"
+    echo.
+    pause
+)
+if "!UC!"=="0" goto MAIN_MENU
+goto FLOW_USER
+
+:SHOW_USER_CONFIG
+set "UN_LOCAL="
+set "UE_LOCAL="
+set "UN_GLOBAL="
+set "UE_GLOBAL="
+set "UN_EFF="
+set "UN_SRC=none"
+set "UE_EFF="
+set "UE_SRC=none"
+for /f "delims=" %%i in ('git config --local --get user.name 2^>nul') do set "UN_LOCAL=%%i"
+for /f "delims=" %%i in ('git config --local --get user.email 2^>nul') do set "UE_LOCAL=%%i"
+for /f "delims=" %%i in ('git config --global --get user.name 2^>nul') do set "UN_GLOBAL=%%i"
+for /f "delims=" %%i in ('git config --global --get user.email 2^>nul') do set "UE_GLOBAL=%%i"
+if defined UN_LOCAL (
+    set "UN_EFF=!UN_LOCAL!"
+    set "UN_SRC=local"
+)
+if not defined UN_LOCAL if defined UN_GLOBAL (
+    set "UN_EFF=!UN_GLOBAL!"
+    set "UN_SRC=global"
+)
+if defined UE_LOCAL (
+    set "UE_EFF=!UE_LOCAL!"
+    set "UE_SRC=local"
+)
+if not defined UE_LOCAL if defined UE_GLOBAL (
+    set "UE_EFF=!UE_GLOBAL!"
+    set "UE_SRC=global"
+)
+echo Effective name : !UN_EFF!  [!UN_SRC!]
+echo Effective email: !UE_EFF!  [!UE_SRC!]
+echo Local  name/email : !UN_LOCAL! / !UE_LOCAL!
+echo Global name/email : !UN_GLOBAL! / !UE_GLOBAL!
+exit /b 0
+
+:SET_USER
+set "SCOPE=%~1"
+echo.
+echo Set !SCOPE! user config
+echo Current effective name : !UN_EFF!
+echo Current effective email: !UE_EFF!
+set /p NEW_NAME=New user.name [Enter keeps current]: 
+set /p NEW_MAIL=New user.email [Enter keeps current]: 
+if "!NEW_NAME!"=="" set "NEW_NAME=!UN_EFF!"
+if "!NEW_MAIL!"=="" set "NEW_MAIL=!UE_EFF!"
+if "!NEW_NAME!"=="" if "!NEW_MAIL!"=="" (
+    echo Nothing to set.
+    pause
+    exit /b 0
+)
+if not "!NEW_NAME!"=="" if /i "!SCOPE!"=="local" git config --local user.name "!NEW_NAME!"
+if not "!NEW_NAME!"=="" if /i not "!SCOPE!"=="local" git config --global user.name "!NEW_NAME!"
+if not "!NEW_MAIL!"=="" if /i "!SCOPE!"=="local" git config --local user.email "!NEW_MAIL!"
+if not "!NEW_MAIL!"=="" if /i not "!SCOPE!"=="local" git config --global user.email "!NEW_MAIL!"
+echo Updated !SCOPE! user config.
+set "LAST_RESULT=user config !SCOPE! updated"
+pause
+exit /b 0
+
+REM ======================== P PROTOCOL ========================
+:FLOW_PROTOCOL
+cls
+call :REFRESH
+echo.
+echo -------- Protocol switch SSH/HTTPS --------
+echo.
+if defined HAS_GITHUB echo   GitHub  !CUR_GITHUB!
+if defined HAS_GITEE echo   Gitee   !CUR_GITEE!
+if defined HAS_GITCODE echo   GitCode !CUR_GITCODE!
+if defined HAS_ORIGIN echo   origin  !CUR_ORIGIN!
+echo.
+echo   [1] HTTPS -^> SSH
+echo   [2] SSH -^> HTTPS
+echo   [3] Show current URLs
+echo   [0] Back
+echo.
+set /p PR=Choice: 
+if "!PR!"=="1" goto PROTO_TO_SSH
+if "!PR!"=="2" goto PROTO_TO_HTTPS
+if "!PR!"=="3" (
+    echo.
+    git remote -v
+    echo.
+    pause
+    goto FLOW_PROTOCOL
+)
+if "!PR!"=="0" goto MAIN_MENU
+goto FLOW_PROTOCOL
+
+:PROTO_TO_SSH
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto FLOW_PROTOCOL
+set "PROTO_OK=0"
+set "PROTO_FAIL=0"
+if defined SEL_GITHUB call :CONVERT_REMOTE_PROTO !REMOTE_GITHUB! ssh
+if defined SEL_GITEE call :CONVERT_REMOTE_PROTO !REMOTE_GITEE! ssh
+if defined SEL_GITCODE call :CONVERT_REMOTE_PROTO !REMOTE_GITCODE! ssh
+echo.
+echo Convert result: !PROTO_OK! ok, !PROTO_FAIL! failed
+set "LAST_RESULT=protocol HTTPS-^>SSH !PROTO_OK! ok, !PROTO_FAIL! failed"
+call :REFRESH
+pause
+goto FLOW_PROTOCOL
+
+:PROTO_TO_HTTPS
+call :SELECT_PLATFORMS
+if "!SEL_ANY!"=="" goto FLOW_PROTOCOL
+set "PROTO_OK=0"
+set "PROTO_FAIL=0"
+if defined SEL_GITHUB call :CONVERT_REMOTE_PROTO !REMOTE_GITHUB! https
+if defined SEL_GITEE call :CONVERT_REMOTE_PROTO !REMOTE_GITEE! https
+if defined SEL_GITCODE call :CONVERT_REMOTE_PROTO !REMOTE_GITCODE! https
+echo.
+echo Convert result: !PROTO_OK! ok, !PROTO_FAIL! failed
+set "LAST_RESULT=protocol SSH-^>HTTPS !PROTO_OK! ok, !PROTO_FAIL! failed"
+call :REFRESH
+pause
+goto FLOW_PROTOCOL
+
+:CONVERT_REMOTE_PROTO
+set "CR_REMOTE=%~1"
+set "CR_TARGET=%~2"
+for /f "delims=" %%u in ('git remote get-url !CR_REMOTE! 2^>nul') do set "CR_URL=%%u"
+if "!CR_URL!"=="" (
+    echo [FAIL] !CR_REMOTE! has no URL.
+    set /a PROTO_FAIL+=1
+    exit /b 0
+)
+set "CR_NEW="
+for /f "usebackq delims=" %%n in (`powershell -NoProfile -Command "$u='!CR_URL!'; $t='!CR_TARGET!'; $n=$null; if($t -eq 'ssh'){ if($u -match '^https?://([^/]+)/(.+?)(?:\.git)?/?$'){ $n=('git@{0}:{1}.git' -f $Matches[1], $Matches[2].TrimEnd('/')) } elseif($u -match '^git@'){ $n=$u } } else { if($u -match '^git@([^:]+):(.+?)(?:\.git)?$'){ $n=('https://{0}/{1}.git' -f $Matches[1], $Matches[2]) } elseif($u -match '^https?://'){ $n=$u } }; if($n){$n}"`) do set "CR_NEW=%%n"
+if "!CR_NEW!"=="" (
+    echo [FAIL] !CR_REMOTE! cannot parse: !CR_URL!
+    set /a PROTO_FAIL+=1
+    exit /b 0
+)
+if /i "!CR_NEW!"=="!CR_URL!" (
+    echo [OK] !CR_REMOTE! already !CR_TARGET!: !CR_URL!
+    set /a PROTO_OK+=1
+    exit /b 0
+)
+echo !CR_REMOTE!: !CR_URL!
+echo      -^> !CR_NEW!
+git remote set-url !CR_REMOTE! "!CR_NEW!"
+if errorlevel 1 (
+    echo [FAIL] set-url failed for !CR_REMOTE!
+    set /a PROTO_FAIL+=1
+) else (
+    echo [OK] !CR_REMOTE! updated.
+    set /a PROTO_OK+=1
+)
+exit /b 0
 
 REM ======================== A OPEN ========================
 :FLOW_OPEN
