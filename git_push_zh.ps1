@@ -27,7 +27,9 @@ $script:CurOrigin = ''
 
 function Write-Title([string]$Text) {
     Write-Host ''
-    Write-Host "======== $Text ========" -ForegroundColor Cyan
+    Write-Host ('=' * 80) -ForegroundColor Cyan
+    Write-Host "  $Text" -ForegroundColor Cyan
+    Write-Host ('=' * 80) -ForegroundColor Cyan
 }
 
 function Get-Timestamp { Get-Date -Format 'yyyy-MM-dd HH:mm:ss' }
@@ -277,17 +279,17 @@ function Show-MainMenu {
     Clear-Host
     Update-Remotes
     Write-Host ''
-    Write-Host ' ========================================================'
-    Write-Host '                Vault 多远程 Git 工具'
-    Write-Host ' ========================================================'
+    Write-Host ' ================================================================================'
+    Write-Host '                          Vault 多远程 Git 工具'
+    Write-Host ' ================================================================================'
     Write-Host "  仓库   : $($script:Repo)"
     Write-Host "  分支   : $($script:Branch)"
-    Write-Host ' --------------------------------------------------------'
+    Write-Host ' --------------------------------------------------------------------------------'
     Show-Remotes
-    Write-Host ' --------------------------------------------------------'
+    Write-Host ' --------------------------------------------------------------------------------'
     Show-StatusBrief
     if ($script:LastResult) { Write-Host "  上次   : $($script:LastResult)" }
-    Write-Host ' --------------------------------------------------------'
+    Write-Host ' --------------------------------------------------------------------------------'
     Write-Host '  [1] 提交并推送'
     Write-Host '  [2] 仅推送'
     Write-Host '  [3] 从远程拉取'
@@ -298,7 +300,7 @@ function Show-MainMenu {
     Write-Host '  [7] 状态 / 日志'
     Write-Host '  [A] 浏览器打开远程'
     Write-Host '  [0] 退出'
-    Write-Host ' ========================================================'
+    Write-Host ' ================================================================================'
 }
 
 function Flow-CommitPush {

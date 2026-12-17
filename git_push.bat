@@ -114,17 +114,17 @@ REM ======================== MAIN MENU ========================
 cls
 call :REFRESH
 echo.
-echo  ========================================================
-echo                 Vault Multi-Remote Git Tool
-echo  ========================================================
+echo  ================================================================================
+echo                          Vault Multi-Remote Git Tool
+echo  ================================================================================
 echo   Repo   : !REPO!
 echo   Branch : !BRANCH!
-echo  --------------------------------------------------------
+echo  --------------------------------------------------------------------------------
 call :SHOW_REMOTES
-echo  --------------------------------------------------------
+echo  --------------------------------------------------------------------------------
 call :SHOW_STATUS_BRIEF
 if defined LAST_RESULT echo   Last   : !LAST_RESULT!
-echo  --------------------------------------------------------
+echo  --------------------------------------------------------------------------------
 echo   [1] Commit + Push
 echo   [2] Push only
 echo   [3] Pull from remotes
@@ -135,7 +135,7 @@ echo   [6] Configure remotes
 echo   [7] Status / Log
 echo   [A] Open remotes in browser
 echo   [0] Exit
-echo  ========================================================
+echo  ================================================================================
 echo.
 set /p MENU=Select: 
 
@@ -258,7 +258,9 @@ exit /b 0
 REM ======================== FLOWS ========================
 :FLOW_COMMIT_PUSH
 echo.
-echo -------- Commit + Push --------
+echo --------------------------------------------------------------------------------
+echo   Commit + Push
+echo --------------------------------------------------------------------------------
 call :DO_COMMIT
 if errorlevel 1 goto MAIN_MENU
 call :SELECT_PLATFORMS
@@ -272,7 +274,9 @@ goto MAIN_MENU
 
 :FLOW_PUSH_ONLY
 echo.
-echo -------- Push only --------
+echo --------------------------------------------------------------------------------
+echo   Push only
+echo --------------------------------------------------------------------------------
 git --no-pager log -1 --oneline
 echo.
 call :SELECT_PLATFORMS
@@ -285,7 +289,9 @@ goto MAIN_MENU
 
 :FLOW_PULL
 echo.
-echo -------- Pull from remotes --------
+echo --------------------------------------------------------------------------------
+echo   Pull from remotes
+echo --------------------------------------------------------------------------------
 call :SELECT_PLATFORMS
 if "!SEL_ANY!"=="" goto MAIN_MENU
 echo.
@@ -296,7 +302,9 @@ goto MAIN_MENU
 
 :FLOW_SYNC
 echo.
-echo -------- Sync = Pull then Push --------
+echo --------------------------------------------------------------------------------
+echo   Sync = Pull then Push
+echo --------------------------------------------------------------------------------
 call :SELECT_PLATFORMS
 if "!SEL_ANY!"=="" goto MAIN_MENU
 echo.
@@ -313,7 +321,9 @@ goto MAIN_MENU
 
 :FLOW_COMMIT_ONLY
 echo.
-echo -------- Commit only --------
+echo --------------------------------------------------------------------------------
+echo   Commit only
+echo --------------------------------------------------------------------------------
 call :DO_COMMIT
 echo.
 pause
@@ -464,7 +474,9 @@ REM ======================== 6 CONFIG ========================
 cls
 call :REFRESH
 echo.
-echo -------- Configure remotes --------
+echo --------------------------------------------------------------------------------
+echo   Configure remotes
+echo --------------------------------------------------------------------------------
 call :SHOW_REMOTES
 echo.
 echo   [1] Add/Update GitHub
@@ -576,7 +588,9 @@ REM ======================== 7 STATUS ========================
 :FLOW_STATUS
 cls
 echo.
-echo -------- Status / Log --------
+echo --------------------------------------------------------------------------------
+echo   Status / Log
+echo --------------------------------------------------------------------------------
 echo   [1] git status
 echo   [2] Recent commits
 echo   [3] Remote list
@@ -645,7 +659,9 @@ goto FLOW_STATUS
 REM ======================== Q QUICK SAVE ========================
 :FLOW_QUICK
 echo.
-echo -------- Quick save --------
+echo --------------------------------------------------------------------------------
+echo   Quick save
+echo --------------------------------------------------------------------------------
 echo add all + timestamp commit + push all remotes
 echo.
 set "HAS_CHANGE="
