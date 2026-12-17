@@ -8,9 +8,9 @@ REM ============================================================
 REM  Preset remote URLs (used when remote is missing)
 REM  Change these for other projects, or use menu [6]
 REM ============================================================
-set "URL_GITHUB=https://github.com/nicepoem/vault.git"
-set "URL_GITEE=https://gitee.com/nicepoem/vault.git"
-set "URL_GITCODE=https://gitcode.com/nicepoem/vault.git"
+set "URL_GITHUB="
+set "URL_GITEE="
+set "URL_GITCODE="
 
 set "REMOTE_GITHUB=github"
 set "REMOTE_GITEE=gitee"
